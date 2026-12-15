@@ -51,8 +51,10 @@ interface HeldInfo {
 export function createStrategy() {
   const launches = new Map<string, LaunchInfo>();
   const held = new Map<string, HeldInfo>();
+  const probeIds = new Set<string>();
   let windowStartSlot: number | null = null;
   let probesDone = 0;
+  let nextOrderNo = 1;
 
   function probeBudget(slot: number): number {
     if (windowStartSlot === null) return 0;
@@ -87,7 +89,7 @@ export function createStrategy() {
     for (const fill of batch.fills) {
       if (fill.status !== 'filled') continue;
       if (fill.side === 'buy') {
-        const wasProbe = fill.client_id.startsWith('p');
+        const wasProbe = probeIds.has(fill.client_id);
         held.set(fill.mint, { entrySlot: fill.slot, probe: wasProbe });
         if (wasProbe) probesDone += 1;
       } else {
@@ -219,7 +221,7 @@ export function createStrategy() {
         if (stake >= MIN_ROUND_TRIP && state.freeCashLamports() > stake) {
           orders.push({
             side: 'buy',
-            client_id: `s${orders.length}`,
+            client_id: `s${nextOrderNo++}`,
             mint,
             quote_lamports: stake,
             max_slippage_bps: SLIPPAGE_BPS,
@@ -235,9 +237,11 @@ export function createStrategy() {
         const cap = state.maxBuyLamports(mint);
         const probe = PROBE_STAKE < cap ? PROBE_STAKE : cap;
         if (probe >= MIN_ROUND_TRIP && state.freeCashLamports() > probe) {
+          const probeId = `p${nextOrderNo++}`;
+          probeIds.add(probeId);
           orders.push({
             side: 'buy',
-            client_id: `p${orders.length}`,
+            client_id: probeId,
             mint,
             quote_lamports: probe,
             max_slippage_bps: SLIPPAGE_BPS,
